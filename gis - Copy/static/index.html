@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GIS Urban Growth Analyser</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap');
+
+  :root {
+    --bg:       #0b0f1a;
+    --surface:  #111827;
+    --card:     #161d2e;
+    --border:   #1e2d45;
+    --accent:   #00e5a0;
+    --accent2:  #3b82f6;
+    --warn:     #f59e0b;
+    --danger:   #ef4444;
+    --text:     #e2e8f0;
+    --muted:    #64748b;
+    --critical: #ef4444;
+    --moderate: #f59e0b;
+    --protect:  #3b82f6;
+    --good:     #10b981;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,160,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,160,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  header {
+    position: relative; z-index: 1;
+    padding: 2.5rem 2rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 1.2rem;
+  }
+
+  .logo {
+    width: 44px; height: 44px;
+    background: var(--accent);
+    border-radius: 10px;
+    display: grid; place-items: center;
+    flex-shrink: 0;
+  }
+
+  .logo svg { width: 24px; height: 24px; }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.5rem; font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+
+  h1 span { color: var(--accent); }
+
+  .subtitle {
+    font-size: 0.8rem; color: var(--muted);
+    margin-top: 2px; font-weight: 300;
+  }
+
+  main {
+    position: relative; z-index: 1;
+    max-width: 1300px;
+    margin: 0 auto;
+    padding: 2rem;
+  }
+
+  /* Upload zone */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 3rem 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(0,229,160,0.04); }
+
+  .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+
+  .upload-icon {
+    width: 56px; height: 56px;
+    background: rgba(0,229,160,0.1);
+    border-radius: 14px;
+    display: grid; place-items: center;
+    margin: 0 auto 1rem;
+  }
+
+  .upload-icon svg { width: 28px; height: 28px; stroke: var(--accent); }
+
+  .upload-zone h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.1rem; font-weight: 700; color: #fff; margin-bottom: 0.4rem;
+  }
+
+  .upload-zone p { font-size: 0.85rem; color: var(--muted); }
+
+  .upload-zone .tag {
+    display: inline-block; margin-top: 1rem;
+    padding: 0.3rem 0.8rem;
+    background: rgba(59,130,246,0.15);
+    color: var(--accent2);
+    border-radius: 20px; font-size: 0.75rem; font-weight: 500;
+  }
+
+  /* Preview */
+  #preview-wrap {
+    display: none;
+    margin-top: 1rem;
+    border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--border);
+    position: relative;
+  }
+
+  #preview-img { width: 100%; max-height: 220px; object-fit: cover; display: block; }
+
+  .preview-badge {
+    position: absolute; top: 10px; right: 10px;
+    background: rgba(0,0,0,0.7); color: var(--accent);
+    padding: 0.3rem 0.7rem; border-radius: 20px;
+    font-size: 0.75rem; font-weight: 500;
+  }
+
+  /* Analyse button */
+  #analyse-btn {
+    display: none; width: 100%; margin-top: 1rem;
+    padding: 1rem;
+    background: var(--accent); color: #0b0f1a;
+    border: none; border-radius: 12px;
+    font-family: 'Syne', sans-serif;
+    font-size: 1rem; font-weight: 700;
+    cursor: pointer; letter-spacing: 0.02em;
+    transition: all 0.2s;
+  }
+
+  #analyse-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(0,229,160,0.3); }
+  #analyse-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+
+  /* Loading */
+  #loading {
+    display: none;
+    text-align: center; padding: 3rem;
+    color: var(--muted);
+  }
+
+  .spinner {
+    width: 40px; height: 40px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 1rem;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Results */
+  #results { display: none; margin-top: 2.5rem; }
+
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.7rem; font-weight: 700;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 1rem;
+  }
+
+  /* Map grid */
+  .map-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem; margin-bottom: 2rem;
+  }
+
+  @media (max-width: 900px) { .map-grid { grid-template-columns: repeat(2, 1fr); } }
+
+  .map-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+  }
+
+  .map-card img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+
+  .map-card-label {
+    padding: 0.6rem 0.8rem;
+    font-size: 0.78rem; font-weight: 500;
+    color: var(--muted); text-align: center;
+  }
+
+  /* Metrics */
+  .metrics-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 1rem; margin-bottom: 2rem;
+  }
+
+  @media (max-width: 700px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
+
+  .metric-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px; padding: 1.2rem;
+    text-align: center;
+  }
+
+  .metric-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 2rem; font-weight: 800;
+    line-height: 1; margin-bottom: 0.4rem;
+  }
+
+  .metric-label { font-size: 0.78rem; color: var(--muted); font-weight: 400; }
+
+  /* Class bars */
+  .class-bars { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 2rem; }
+
+  .class-row {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 0.8rem 1rem;
+    display: grid; grid-template-columns: 110px 1fr 80px 80px;
+    align-items: center; gap: 1rem;
+  }
+
+  .class-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    display: inline-block; margin-right: 6px; flex-shrink: 0;
+  }
+
+  .class-name { font-size: 0.85rem; font-weight: 500; display: flex; align-items: center; }
+
+  .bar-track {
+    height: 6px; background: var(--border); border-radius: 3px; overflow: hidden;
+  }
+
+  .bar-fill { height: 100%; border-radius: 3px; transition: width 0.8s ease; }
+
+  .class-pct { font-size: 0.8rem; color: var(--muted); text-align: right; }
+
+  .risk-pill {
+    font-size: 0.7rem; font-weight: 600;
+    padding: 0.2rem 0.5rem; border-radius: 20px;
+    text-align: center;
+  }
+
+  /* Recommendations */
+  .rec-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+  }
+
+  @media (max-width: 900px) { .rec-grid { grid-template-columns: 1fr; } }
+
+  .rec-card {
+    background: var(--card); border-radius: 14px;
+    overflow: hidden; border: 1px solid var(--border);
+    transition: transform 0.2s;
+  }
+
+  .rec-card:hover { transform: translateY(-2px); }
+
+  .rec-header {
+    padding: 1rem 1.2rem;
+    display: flex; align-items: center; gap: 0.8rem;
+  }
+
+  .rec-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    display: grid; place-items: center; flex-shrink: 0;
+    font-size: 0.75rem; font-weight: 700;
+  }
+
+  .rec-title { font-family: 'Syne', sans-serif; font-size: 0.9rem; font-weight: 700; color: #fff; }
+
+  .rec-body { padding: 0 1.2rem 1.2rem; }
+
+  .rec-body ol { padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.55rem; }
+
+  .rec-body li { font-size: 0.82rem; color: #94a3b8; line-height: 1.5; }
+
+  /* Legend */
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 0.6rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .legend-item {
+    display: flex; align-items: center; gap: 0.4rem;
+    font-size: 0.75rem; color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#0b0f1a" stroke-width="2.5" stroke-linecap="round">
+      <polygon points="3,11 12,2 21,11 21,22 15,22 15,16 9,16 9,22 3,22"/>
+    </svg>
+  </div>
+  <div>
+    <h1>GIS Urban <span>Growth</span> Analyser</h1>
+    <p class="subtitle">U-Net semantic segmentation · Environmental impact forecasting</p>
+  </div>
+</header>
+
+<main>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="drop-zone">
+    <input type="file" id="file-input" accept="image/*">
+    <div class="upload-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    </div>
+    <h2>Drop a satellite image here</h2>
+    <p>Supports any aerial or satellite image — JPG, PNG, TIFF</p>
+    <span class="tag">Min 256 × 256 px recommended</span>
+  </div>
+
+  <div id="preview-wrap">
+    <img id="preview-img" alt="Preview">
+    <div class="preview-badge">Ready to analyse</div>
+  </div>
+
+  <button id="analyse-btn">Analyse Image</button>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <p>Running U-Net segmentation and computing growth scores...</p>
+    <p style="font-size:0.8rem;margin-top:0.4rem;color:#374151">This may take 30–60 seconds</p>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+
+    <p class="section-title">Visual Analysis</p>
+    <div class="map-grid">
+      <div class="map-card"><img id="r-original" alt="Original"><div class="map-card-label">Original Image</div></div>
+      <div class="map-card"><img id="r-landuse"  alt="Land Use"><div class="map-card-label">Predicted Land Use</div></div>
+      <div class="map-card"><img id="r-growth"   alt="Growth"><div class="map-card-label">Growth Zones</div></div>
+      <div class="map-card"><img id="r-heatmap"  alt="Heatmap"><div class="map-card-label">Growth Heatmap</div></div>
+    </div>
+
+    <div class="legend">
+      <span style="font-size:0.75rem;color:var(--muted);margin-right:4px">Land use:</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#3c1098"></span>Building</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#8429f6"></span>Land</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#6ec1e4"></span>Road</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#fedd3a"></span>Vegetation</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#e2a929"></span>Water</span>
+      <span style="font-size:0.75rem;color:var(--muted);margin-left:12px;margin-right:4px">Growth:</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#1a72b6"></span>Low</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#f5e642"></span>Medium</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#c0392b"></span>High</span>
+    </div>
+
+    <p class="section-title">Environmental Metrics</p>
+    <div class="metrics-grid" id="metrics-grid"></div>
+
+    <p class="section-title">Land Use Breakdown</p>
+    <div class="class-bars" id="class-bars"></div>
+
+    <p class="section-title">Environmental Recommendations</p>
+    <div class="rec-grid" id="rec-grid"></div>
+
+  </div>
+</main>
+
+<script>
+const fileInput  = document.getElementById("file-input");
+const dropZone   = document.getElementById("drop-zone");
+const previewWrap= document.getElementById("preview-wrap");
+const previewImg = document.getElementById("preview-img");
+const analyseBtn = document.getElementById("analyse-btn");
+const loading    = document.getElementById("loading");
+const results    = document.getElementById("results");
+
+let selectedFile = null;
+
+fileInput.addEventListener("change", e => setFile(e.target.files[0]));
+dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag"));
+dropZone.addEventListener("drop", e => { e.preventDefault(); dropZone.classList.remove("drag"); setFile(e.dataTransfer.files[0]); });
+
+function setFile(f) {
+  if (!f) return;
+  selectedFile = f;
+  previewImg.src = URL.createObjectURL(f);
+  previewWrap.style.display = "block";
+  analyseBtn.style.display  = "block";
+  results.style.display = "none";
+}
+
+analyseBtn.addEventListener("click", async () => {
+  if (!selectedFile) return;
+  analyseBtn.disabled = true;
+  loading.style.display = "block";
+  results.style.display = "none";
+
+  const fd = new FormData();
+  fd.append("image", selectedFile);
+
+  try {
+    const res  = await fetch("/analyse", { method: "POST", body: fd });
+    const data = await res.json();
+    if (data.error) { alert("Error: " + data.error); return; }
+    renderResults(data);
+  } catch(e) {
+    alert("Could not connect to server. Make sure app.py is running.");
+  } finally {
+    analyseBtn.disabled = false;
+    loading.style.display = "none";
+  }
+});
+
+function renderResults(data) {
+  document.getElementById("r-original").src = "data:image/png;base64," + data.original;
+  document.getElementById("r-landuse").src  = "data:image/png;base64," + data.land_use;
+  document.getElementById("r-growth").src   = "data:image/png;base64," + data.growth_map;
+  document.getElementById("r-heatmap").src  = "data:image/png;base64," + data.heatmap;
+
+  // Metrics
+  const m = data.metrics;
+  const metricDefs = [
+    { label: "Green Cover",    value: m.green_health  + "%", color: "#10b981" },
+    { label: "Water Bodies",   value: m.water_health  + "%", color: "#3b82f6" },
+    { label: "Urban Density",  value: m.urban_density + "%", color: "#8429f6" },
+    { label: "High Growth Risk",value: m.growth_risk  + "%", color: "#ef4444" },
+  ];
+  document.getElementById("metrics-grid").innerHTML = metricDefs.map(m => `
+    <div class="metric-card">
+      <div class="metric-value" style="color:${m.color}">${m.value}</div>
+      <div class="metric-label">${m.label}</div>
+    </div>`).join("");
+
+  // Class bars
+  document.getElementById("class-bars").innerHTML = data.class_stats.map(c => {
+    const riskColor = c.high_risk > 40 ? "#ef4444" : c.high_risk > 20 ? "#f59e0b" : "#10b981";
+    const riskLabel = c.high_risk > 40 ? "High risk" : c.high_risk > 20 ? "Med risk" : "Stable";
+    return `
+    <div class="class-row">
+      <div class="class-name">
+        <span class="class-dot" style="background:${c.color}"></span>${c.name}
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${c.pct}%;background:${c.color}"></div>
+      </div>
+      <div class="class-pct">${c.pct}%</div>
+      <div class="risk-pill" style="background:${riskColor}22;color:${riskColor}">${riskLabel}</div>
+    </div>`;
+  }).join("");
+
+  // Recommendations
+  const severityStyle = {
+    critical: { bg: "#ef444420", icon: "#ef4444", label: "!" },
+    moderate: { bg: "#f59e0b20", icon: "#f59e0b", label: "i" },
+    protect:  { bg: "#3b82f620", icon: "#3b82f6", label: "P" },
+    good:     { bg: "#10b98120", icon: "#10b981", label: "ok" },
+  };
+  document.getElementById("rec-grid").innerHTML = data.recommendations.map(r => {
+    const s = severityStyle[r.severity] || severityStyle.moderate;
+    return `
+    <div class="rec-card">
+      <div class="rec-header" style="background:${s.bg}">
+        <div class="rec-icon" style="background:${s.icon}22;color:${s.icon}">${s.label}</div>
+        <div class="rec-title">${r.title}</div>
+      </div>
+      <div class="rec-body">
+        <ol>${r.actions.map(a => `<li>${a}</li>`).join("")}</ol>
+      </div>
+    </div>`;
+  }).join("");
+
+  results.style.display = "block";
+  results.scrollIntoView({ behavior: "smooth" });
+}
+</script>
+</body>
+</html>
